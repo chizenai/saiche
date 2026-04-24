@@ -192,6 +192,7 @@
                 this.isDrifting = false;
                 this.isNitroActive = false;
                 this.nitroTimer = 0;
+                this.spaceJustPressed = false;
                 
                 this.keys = {
                     w: false, a: false, s: false, d: false,
@@ -212,6 +213,9 @@
                     if (e.key.toLowerCase() === 's') this.keys.s = true;
                     if (e.key.toLowerCase() === 'd') this.keys.d = true;
                     if (e.key === 'Shift') this.keys.shift = true;
+                    if (e.key === ' ' && !this.keys.space) {
+                        this.spaceJustPressed = true;
+                    }
                     if (e.key === ' ') this.keys.space = true;
                 });
                 
@@ -266,31 +270,31 @@
             
             createLights() {
                 if (this.mapStyle === 'night') {
-                    const ambientLight = new THREE.AmbientLight(0x404060, 0.3);
+                    const ambientLight = new THREE.AmbientLight(0x404060, 0.4);
                     this.scene.add(ambientLight);
                     
-                    const pointLight1 = new THREE.PointLight(0xffffff, 1, 100);
-                    pointLight1.position.set(0, 50, 0);
+                    const pointLight1 = new THREE.PointLight(0xffffff, 1.2, 150);
+                    pointLight1.position.set(0, 60, 0);
                     this.scene.add(pointLight1);
                     
-                    const pointLight2 = new THREE.PointLight(0xe94560, 0.8, 80);
-                    pointLight2.position.set(50, 30, 50);
+                    const pointLight2 = new THREE.PointLight(0xe94560, 0.8, 100);
+                    pointLight2.position.set(50, 40, 50);
                     this.scene.add(pointLight2);
                 } else {
                     const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
                     this.scene.add(ambientLight);
                     
-                    const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+                    const directionalLight = new THREE.DirectionalLight(0xffffff, 0.9);
                     directionalLight.position.set(50, 100, 50);
                     directionalLight.castShadow = true;
                     directionalLight.shadow.mapSize.width = 2048;
                     directionalLight.shadow.mapSize.height = 2048;
                     directionalLight.shadow.camera.near = 0.5;
                     directionalLight.shadow.camera.far = 500;
-                    directionalLight.shadow.camera.left = -100;
-                    directionalLight.shadow.camera.right = 100;
-                    directionalLight.shadow.camera.top = 100;
-                    directionalLight.shadow.camera.bottom = -100;
+                    directionalLight.shadow.camera.left = -150;
+                    directionalLight.shadow.camera.right = 150;
+                    directionalLight.shadow.camera.top = 150;
+                    directionalLight.shadow.camera.bottom = -150;
                     this.scene.add(directionalLight);
                 }
             }
@@ -298,91 +302,148 @@
             createTrack() {
                 const trackGroup = new THREE.Group();
                 
-                let trackMaterial, groundMaterial;
+                let trackColor, groundColor;
                 
                 if (this.mapStyle === 'desert') {
-                    trackMaterial = new THREE.MeshLambertMaterial({ color: 0x8B7355 });
-                    groundMaterial = new THREE.MeshLambertMaterial({ color: 0xD2B48C });
+                    trackColor = 0x8B7355;
+                    groundColor = 0xD2B48C;
                 } else if (this.mapStyle === 'night') {
-                    trackMaterial = new THREE.MeshLambertMaterial({ color: 0x2d2d2d });
-                    groundMaterial = new THREE.MeshLambertMaterial({ color: 0x1a1a2e });
+                    trackColor = 0x2d2d2d;
+                    groundColor = 0x1a1a2e;
                 } else {
-                    trackMaterial = new THREE.MeshLambertMaterial({ color: 0x5dade2 });
-                    groundMaterial = new THREE.MeshLambertMaterial({ color: 0x85c1e9 });
+                    trackColor = 0x5dade2;
+                    groundColor = 0x85c1e9;
                 }
+                
+                const trackMaterial = new THREE.MeshLambertMaterial({ 
+                    color: trackColor,
+                    side: THREE.DoubleSide
+                });
+                const groundMaterial = new THREE.MeshLambertMaterial({ color: groundColor });
                 
                 const groundGeometry = new THREE.PlaneGeometry(500, 500);
                 const ground = new THREE.Mesh(groundGeometry, groundMaterial);
                 ground.rotation.x = -Math.PI / 2;
-                ground.position.y = -0.1;
+                ground.position.y = -0.2;
                 ground.receiveShadow = true;
                 trackGroup.add(ground);
                 
-                const trackPoints = [];
-                const radius = 80;
-                const segments = 64;
+                this.trackPoints = [];
+                const segments = 32;
                 
+                const baseRadius = 80;
                 for (let i = 0; i <= segments; i++) {
                     const angle = (i / segments) * Math.PI * 2;
+                    const wobble = Math.sin(angle * 3) * 15;
+                    const radius = baseRadius + wobble;
                     const x = Math.cos(angle) * radius;
                     const z = Math.sin(angle) * radius;
-                    trackPoints.push(new THREE.Vector3(x, 0.01, z));
+                    this.trackPoints.push(new THREE.Vector3(x, 0.01, z));
                 }
                 
-                this.trackPath = new THREE.CatmullRomCurve3(trackPoints);
+                this.trackPath = new THREE.CatmullRomCurve3(this.trackPoints);
                 this.trackPath.closed = true;
                 
-                const trackWidth = 15;
-                for (let i = 0; i < segments; i++) {
-                    const t1 = i / segments;
-                    const t2 = (i + 1) / segments;
-                    
-                    const p1 = this.trackPath.getPointAt(t1);
-                    const p2 = this.trackPath.getPointAt(t2);
-                    
-                    const tangent1 = this.trackPath.getTangentAt(t1).normalize();
-                    const tangent2 = this.trackPath.getTangentAt(t2).normalize();
-                    
-                    const normal1 = new THREE.Vector3(-tangent1.z, 0, tangent1.x);
-                    const normal2 = new THREE.Vector3(-tangent2.z, 0, tangent2.x);
-                    
-                    const vertices = [
-                        p1.x + normal1.x * trackWidth/2, p1.y, p1.z + normal1.z * trackWidth/2,
-                        p1.x - normal1.x * trackWidth/2, p1.y, p1.z - normal1.z * trackWidth/2,
-                        p2.x - normal2.x * trackWidth/2, p2.y, p2.z - normal2.z * trackWidth/2,
-                        
-                        p1.x + normal1.x * trackWidth/2, p1.y, p1.z + normal1.z * trackWidth/2,
-                        p2.x - normal2.x * trackWidth/2, p2.y, p2.z - normal2.z * trackWidth/2,
-                        p2.x + normal2.x * trackWidth/2, p2.y, p2.z + normal2.z * trackWidth/2
-                    ];
-                    
-                    const geometry = new THREE.BufferGeometry();
-                    geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
-                    geometry.computeVertexNormals();
-                    
-                    const mesh = new THREE.Mesh(geometry, trackMaterial);
-                    mesh.receiveShadow = true;
-                    trackGroup.add(mesh);
-                }
+                const trackWidth = 12;
+                const tubeSegments = 100;
+                
+                const trackShape = new THREE.Shape();
+                trackShape.moveTo(-trackWidth/2, 0);
+                trackShape.lineTo(trackWidth/2, 0);
+                trackShape.lineTo(trackWidth/2, 0.1);
+                trackShape.lineTo(-trackWidth/2, 0.1);
+                trackShape.lineTo(-trackWidth/2, 0);
+                
+                const extrudeSettings = {
+                    steps: tubeSegments,
+                    extrudePath: this.trackPath,
+                    bevelEnabled: false
+                };
+                
+                const trackGeometry = new THREE.ExtrudeGeometry(trackShape, extrudeSettings);
+                trackGeometry.computeVertexNormals();
+                
+                const trackMesh = new THREE.Mesh(trackGeometry, trackMaterial);
+                trackMesh.receiveShadow = true;
+                trackGroup.add(trackMesh);
                 
                 if (this.mapStyle === 'night') {
-                    const lineGeometry = new THREE.BufferGeometry();
                     const linePoints = [];
-                    for (let i = 0; i <= segments * 2; i++) {
-                        const t = i / (segments * 2);
+                    const lineSegments = 200;
+                    
+                    for (let i = 0; i <= lineSegments; i++) {
+                        const t = i / lineSegments;
                         const p = this.trackPath.getPointAt(t);
-                        linePoints.push(p.x, p.y + 0.02, p.z);
+                        const tangent = this.trackPath.getTangentAt(t).normalize();
+                        const normal = new THREE.Vector3(-tangent.z, 0, tangent.x);
+                        
+                        p.x += normal.x * trackWidth * 0.4;
+                        p.z += normal.z * trackWidth * 0.4;
+                        p.y += 0.05;
+                        
+                        linePoints.push(p.x, p.y, p.z);
                     }
+                    
+                    const lineGeometry = new THREE.BufferGeometry();
                     lineGeometry.setAttribute('position', new THREE.Float32BufferAttribute(linePoints, 3));
                     
                     const lineMaterial = new THREE.LineBasicMaterial({ 
                         color: 0xffffff,
-                        dashSize: 2,
-                        gapSize: 2
+                        linewidth: 2
                     });
+                    
                     const centerLine = new THREE.Line(lineGeometry, lineMaterial);
-                    centerLine.computeLineDistances();
                     trackGroup.add(centerLine);
+                    
+                    const linePoints2 = [];
+                    for (let i = 0; i <= lineSegments; i++) {
+                        const t = i / lineSegments;
+                        const p = this.trackPath.getPointAt(t);
+                        const tangent = this.trackPath.getTangentAt(t).normalize();
+                        const normal = new THREE.Vector3(-tangent.z, 0, tangent.x);
+                        
+                        p.x -= normal.x * trackWidth * 0.4;
+                        p.z -= normal.z * trackWidth * 0.4;
+                        p.y += 0.05;
+                        
+                        linePoints2.push(p.x, p.y, p.z);
+                    }
+                    
+                    const lineGeometry2 = new THREE.BufferGeometry();
+                    lineGeometry2.setAttribute('position', new THREE.Float32BufferAttribute(linePoints2, 3));
+                    
+                    const centerLine2 = new THREE.Line(lineGeometry2, lineMaterial);
+                    trackGroup.add(centerLine2);
+                }
+                
+                const wallHeight = 2;
+                const wallMaterial = new THREE.MeshLambertMaterial({ color: trackColor });
+                
+                for (let i = 0; i <= tubeSegments; i++) {
+                    const t = i / tubeSegments;
+                    const p = this.trackPath.getPointAt(t);
+                    const tangent = this.trackPath.getTangentAt(t).normalize();
+                    const normal = new THREE.Vector3(-tangent.z, 0, tangent.x);
+                    
+                    const wallGeometry = new THREE.BoxGeometry(2, wallHeight, 2);
+                    
+                    const leftWall = new THREE.Mesh(wallGeometry, wallMaterial);
+                    leftWall.position.set(
+                        p.x + normal.x * (trackWidth/2 + 1),
+                        wallHeight/2,
+                        p.z + normal.z * (trackWidth/2 + 1)
+                    );
+                    leftWall.castShadow = true;
+                    trackGroup.add(leftWall);
+                    
+                    const rightWall = new THREE.Mesh(wallGeometry, wallMaterial);
+                    rightWall.position.set(
+                        p.x - normal.x * (trackWidth/2 + 1),
+                        wallHeight/2,
+                        p.z - normal.z * (trackWidth/2 + 1)
+                    );
+                    rightWall.castShadow = true;
+                    trackGroup.add(rightWall);
                 }
                 
                 this.scene.add(trackGroup);
@@ -397,6 +458,7 @@
                 const body = new THREE.Mesh(bodyGeometry, bodyMaterial);
                 body.position.y = 1.5;
                 body.castShadow = true;
+                body.receiveShadow = true;
                 carGroup.add(body);
                 
                 const roofGeometry = new THREE.BoxGeometry(3.5, 1, 4);
@@ -405,6 +467,7 @@
                 roof.position.y = 2.75;
                 roof.position.z = -1;
                 roof.castShadow = true;
+                roof.receiveShadow = true;
                 carGroup.add(roof);
                 
                 const windowMaterial = new THREE.MeshLambertMaterial({ color: 0x333333 });
@@ -463,8 +526,8 @@
             
             createPlayerCar() {
                 this.playerCar = this.createCar(0xff4444, true);
-                this.playerCar.position.set(80, 0.75, 0);
-                this.playerCar.rotation.y = -Math.PI / 2;
+                this.playerCar.position.set(0, 0.75, 95);
+                this.playerCar.rotation.y = Math.PI;
                 this.scene.add(this.playerCar);
                 
                 this.playerCar.userData = {
@@ -478,10 +541,10 @@
             createAICars() {
                 const aiColors = [0x44ff44, 0x4444ff, 0xffff44, 0xff44ff];
                 const startPositions = [
-                    { x: 70, z: -8, angle: -Math.PI / 2 },
-                    { x: 70, z: 8, angle: -Math.PI / 2 },
-                    { x: 60, z: -8, angle: -Math.PI / 2 },
-                    { x: 60, z: 8, angle: -Math.PI / 2 }
+                    { x: -8, z: 85, angle: Math.PI },
+                    { x: 8, z: 85, angle: Math.PI },
+                    { x: -8, z: 75, angle: Math.PI },
+                    { x: 8, z: 75, angle: Math.PI }
                 ];
                 
                 for (let i = 0; i < 4; i++) {
@@ -493,9 +556,9 @@
                         velocity: new THREE.Vector3(),
                         angularVelocity: 0,
                         speed: 0,
-                        targetProgress: i * 0.1,
-                        pathProgress: i * 0.1,
-                        baseSpeed: 15 + Math.random() * 5
+                        targetProgress: (i + 1) * 0.05,
+                        pathProgress: (i + 1) * 0.05,
+                        baseSpeed: 20 + Math.random() * 10
                     };
                     
                     this.aiCars.push(car);
@@ -509,25 +572,61 @@
                         const size = 3 + Math.random() * 5;
                         const geometry = new THREE.SphereGeometry(size, 8, 8);
                         const material = new THREE.MeshLambertMaterial({ color: 0xd4a574 });
-                        const cactus = new THREE.Mesh(geometry, material);
+                        const rock = new THREE.Mesh(geometry, material);
                         
                         const angle = Math.random() * Math.PI * 2;
-                        const distance = 100 + Math.random() * 100;
-                        cactus.position.set(
+                        const distance = 120 + Math.random() * 80;
+                        rock.position.set(
                             Math.cos(angle) * distance,
                             size / 2,
                             Math.sin(angle) * distance
                         );
-                        cactus.castShadow = true;
-                        this.scene.add(cactus);
+                        rock.castShadow = true;
+                        this.scene.add(rock);
+                    }
+                    
+                    for (let i = 0; i < 20; i++) {
+                        const cactusGroup = new THREE.Group();
+                        
+                        const trunkGeometry = new THREE.CylinderGeometry(1, 1.5, 8, 6);
+                        const trunkMaterial = new THREE.MeshLambertMaterial({ color: 0x228B22 });
+                        const trunk = new THREE.Mesh(trunkGeometry, trunkMaterial);
+                        trunk.position.y = 4;
+                        trunk.castShadow = true;
+                        cactusGroup.add(trunk);
+                        
+                        const armGeometry = new THREE.CylinderGeometry(0.5, 0.8, 4, 6);
+                        const armMaterial = new THREE.MeshLambertMaterial({ color: 0x228B22 });
+                        
+                        const arm1 = new THREE.Mesh(armGeometry, armMaterial);
+                        arm1.position.set(1.5, 5, 0);
+                        arm1.rotation.z = -Math.PI / 4;
+                        arm1.castShadow = true;
+                        cactusGroup.add(arm1);
+                        
+                        const arm2 = new THREE.Mesh(armGeometry, armMaterial);
+                        arm2.position.set(-1.5, 4, 0);
+                        arm2.rotation.z = Math.PI / 4;
+                        arm2.castShadow = true;
+                        cactusGroup.add(arm2);
+                        
+                        const angle = Math.random() * Math.PI * 2;
+                        const distance = 130 + Math.random() * 70;
+                        cactusGroup.position.set(
+                            Math.cos(angle) * distance,
+                            0,
+                            Math.sin(angle) * distance
+                        );
+                        
+                        this.scene.add(cactusGroup);
                     }
                 } else if (this.mapStyle === 'night') {
-                    const buildingColors = [0x1a1a2e, 0x16213e, 0x0f3460];
+                    const buildingColors = [0x1a1a2e, 0x16213e, 0x0f3460, 0x1a1a3e];
                     
-                    for (let i = 0; i < 40; i++) {
-                        const width = 8 + Math.random() * 12;
-                        const depth = 8 + Math.random() * 12;
-                        const height = 20 + Math.random() * 40;
+                    for (let i = 0; i < 50; i++) {
+                        const width = 8 + Math.random() * 15;
+                        const depth = 8 + Math.random() * 15;
+                        const height = 25 + Math.random() * 50;
                         
                         const geometry = new THREE.BoxGeometry(width, height, depth);
                         const material = new THREE.MeshLambertMaterial({ 
@@ -536,7 +635,7 @@
                         const building = new THREE.Mesh(geometry, material);
                         
                         const angle = Math.random() * Math.PI * 2;
-                        const distance = 120 + Math.random() * 100;
+                        const distance = 140 + Math.random() * 80;
                         building.position.set(
                             Math.cos(angle) * distance,
                             height / 2,
@@ -545,53 +644,119 @@
                         building.castShadow = true;
                         this.scene.add(building);
                         
-                        if (Math.random() > 0.3) {
-                            const windowLight = new THREE.PointLight(0xffffff, 0.3, 20);
-                            windowLight.position.set(
+                        const windowCount = Math.floor(height / 4);
+                        for (let w = 0; w < windowCount; w++) {
+                            if (Math.random() > 0.3) {
+                                const windowLight = new THREE.PointLight(0xffffff, 0.4, 15);
+                                windowLight.position.set(
+                                    building.position.x,
+                                    5 + w * 4,
+                                    building.position.z
+                                );
+                                this.scene.add(windowLight);
+                            }
+                        }
+                        
+                        if (Math.random() > 0.7) {
+                            const neonColor = Math.random() > 0.5 ? 0xff00ff : 0x00ffff;
+                            const neonLight = new THREE.PointLight(neonColor, 0.8, 30);
+                            neonLight.position.set(
                                 building.position.x,
-                                height * 0.6,
+                                height * 0.8,
                                 building.position.z
                             );
-                            this.scene.add(windowLight);
+                            this.scene.add(neonLight);
                         }
                     }
                 } else if (this.mapStyle === 'ocean') {
-                    for (let i = 0; i < 20; i++) {
-                        const geometry = new THREE.ConeGeometry(10 + Math.random() * 10, 30 + Math.random() * 20, 8);
-                        const material = new THREE.MeshLambertMaterial({ color: 0x8B4513 });
-                        const island = new THREE.Mesh(geometry, material);
+                    for (let i = 0; i < 15; i++) {
+                        const islandGroup = new THREE.Group();
+                        
+                        const islandSize = 15 + Math.random() * 20;
+                        const islandGeometry = new THREE.SphereGeometry(islandSize, 8, 6);
+                        const islandMaterial = new THREE.MeshLambertMaterial({ color: 0x8B4513 });
+                        const island = new THREE.Mesh(islandGeometry, islandMaterial);
+                        island.scale.set(1, 0.3, 1);
+                        island.position.y = -islandSize * 0.1;
+                        island.castShadow = true;
+                        islandGroup.add(island);
+                        
+                        const sandGeometry = new THREE.CylinderGeometry(islandSize * 0.8, islandSize, 2, 8);
+                        const sandMaterial = new THREE.MeshLambertMaterial({ color: 0xF4D03F });
+                        const sand = new THREE.Mesh(sandGeometry, sandMaterial);
+                        sand.position.y = 1;
+                        sand.castShadow = true;
+                        islandGroup.add(sand);
+                        
+                        const treeCount = 2 + Math.floor(Math.random() * 3);
+                        for (let t = 0; t < treeCount; t++) {
+                            const treeGroup = new THREE.Group();
+                            
+                            const trunkGeometry = new THREE.CylinderGeometry(0.5, 0.8, 10, 6);
+                            const trunkMaterial = new THREE.MeshLambertMaterial({ color: 0x8B4513 });
+                            const trunk = new THREE.Mesh(trunkGeometry, trunkMaterial);
+                            trunk.position.y = 5;
+                            trunk.castShadow = true;
+                            treeGroup.add(trunk);
+                            
+                            const leavesGeometry = new THREE.SphereGeometry(4, 8, 6);
+                            const leavesMaterial = new THREE.MeshLambertMaterial({ color: 0x228B22 });
+                            const leaves = new THREE.Mesh(leavesGeometry, leavesMaterial);
+                            leaves.position.y = 11;
+                            leaves.castShadow = true;
+                            treeGroup.add(leaves);
+                            
+                            const treeAngle = Math.random() * Math.PI * 2;
+                            const treeDistance = 5 + Math.random() * (islandSize * 0.5);
+                            treeGroup.position.set(
+                                Math.cos(treeAngle) * treeDistance,
+                                2,
+                                Math.sin(treeAngle) * treeDistance
+                            );
+                            
+                            islandGroup.add(treeGroup);
+                        }
                         
                         const angle = Math.random() * Math.PI * 2;
-                        const distance = 130 + Math.random() * 80;
-                        island.position.set(
+                        const distance = 150 + Math.random() * 80;
+                        islandGroup.position.set(
                             Math.cos(angle) * distance,
-                            10,
+                            0,
                             Math.sin(angle) * distance
                         );
-                        island.rotation.x = Math.PI;
-                        island.castShadow = true;
-                        this.scene.add(island);
                         
-                        const treeGeometry = new THREE.ConeGeometry(3, 15, 6);
-                        const treeMaterial = new THREE.MeshLambertMaterial({ color: 0x228B22 });
-                        const tree = new THREE.Mesh(treeGeometry, treeMaterial);
-                        tree.position.set(
-                            island.position.x,
-                            30 + Math.random() * 10,
-                            island.position.z
+                        this.scene.add(islandGroup);
+                    }
+                    
+                    for (let i = 0; i < 30; i++) {
+                        const waveGeometry = new THREE.CylinderGeometry(30, 30, 1, 16);
+                        const waveMaterial = new THREE.MeshLambertMaterial({ 
+                            color: 0x3498db,
+                            transparent: true,
+                            opacity: 0.3
+                        });
+                        const wave = new THREE.Mesh(waveGeometry, waveMaterial);
+                        
+                        const angle = Math.random() * Math.PI * 2;
+                        const distance = 100 + Math.random() * 150;
+                        wave.position.set(
+                            Math.cos(angle) * distance,
+                            0.5,
+                            Math.sin(angle) * distance
                         );
-                        tree.castShadow = true;
-                        this.scene.add(tree);
+                        wave.rotation.x = Math.PI / 2;
+                        
+                        this.scene.add(wave);
                     }
                 }
             }
             
             updatePlayerCar(deltaTime) {
-                const acceleration = 30;
-                const braking = 50;
+                const acceleration = 40;
+                const braking = 60;
                 const maxSpeed = 120;
-                const turnSpeed = 2.5;
-                const friction = 8;
+                const turnSpeed = 3.0;
+                const friction = 10;
                 
                 let currentSpeed = this.playerCar.userData.speed;
                 let angularVelocity = this.playerCar.userData.angularVelocity;
@@ -602,25 +767,38 @@
                     this.nitroTimer -= deltaTime;
                     if (this.nitroTimer <= 0) {
                         this.isNitroActive = false;
+                        nitroMultiplier = 1;
                     }
                 }
+                
+                if (this.spaceJustPressed && this.nitroCount > 0 && !this.isNitroActive) {
+                    this.nitroCount--;
+                    this.isNitroActive = true;
+                    this.nitroTimer = 5;
+                    this.updateNitroUI();
+                }
+                this.spaceJustPressed = false;
                 
                 if (this.keys.w) {
                     currentSpeed += acceleration * nitroMultiplier * deltaTime;
                 }
                 if (this.keys.s) {
-                    currentSpeed -= braking * deltaTime;
+                    if (currentSpeed > 0) {
+                        currentSpeed -= braking * deltaTime;
+                    } else {
+                        currentSpeed -= acceleration * 0.5 * deltaTime;
+                    }
                 }
                 
                 const speedFactor = Math.abs(currentSpeed) / maxSpeed;
                 let currentTurnSpeed = turnSpeed * speedFactor;
                 
-                if (this.keys.shift && Math.abs(currentSpeed) > 30) {
+                if (this.keys.shift && Math.abs(currentSpeed) > 25) {
                     this.isDrifting = true;
-                    currentTurnSpeed *= 1.8;
+                    currentTurnSpeed *= 2.0;
                     
                     if (this.boostFill < 100) {
-                        this.boostFill += 15 * deltaTime;
+                        this.boostFill += 20 * deltaTime;
                         if (this.boostFill >= 100) {
                             this.boostFill = 0;
                             if (this.nitroCount < 2) {
@@ -633,37 +811,47 @@
                     this.isDrifting = false;
                 }
                 
-                if (this.keys.space && this.nitroCount > 0 && !this.isNitroActive) {
-                    this.nitroCount--;
-                    this.isNitroActive = true;
-                    this.nitroTimer = 5;
-                    this.updateNitroUI();
-                }
-                
-                if (currentSpeed > 0) {
+                if (currentSpeed > 1) {
                     if (this.keys.a) angularVelocity = currentTurnSpeed;
                     else if (this.keys.d) angularVelocity = -currentTurnSpeed;
-                    else if (!this.isDrifting) angularVelocity *= 0.8;
-                } else if (currentSpeed < 0) {
+                    else if (!this.isDrifting) angularVelocity *= 0.7;
+                } else if (currentSpeed < -1) {
                     if (this.keys.a) angularVelocity = -currentTurnSpeed * 0.5;
                     else if (this.keys.d) angularVelocity = currentTurnSpeed * 0.5;
-                    else angularVelocity *= 0.8;
+                    else angularVelocity *= 0.7;
                 } else {
                     angularVelocity *= 0.5;
                 }
                 
                 if (!this.isDrifting) {
-                    if (currentSpeed > 0) currentSpeed -= friction * deltaTime;
-                    else if (currentSpeed < 0) currentSpeed += friction * deltaTime;
+                    if (currentSpeed > 0) {
+                        currentSpeed -= friction * deltaTime;
+                        if (currentSpeed < 0) currentSpeed = 0;
+                    } else if (currentSpeed < 0) {
+                        currentSpeed += friction * deltaTime;
+                        if (currentSpeed > 0) currentSpeed = 0;
+                    }
+                } else {
+                    if (currentSpeed > 0) {
+                        currentSpeed -= friction * 0.5 * deltaTime;
+                    } else if (currentSpeed < 0) {
+                        currentSpeed += friction * 0.5 * deltaTime;
+                    }
                 }
                 
                 const actualMaxSpeed = maxSpeed * nitroMultiplier;
-                currentSpeed = Math.max(-actualMaxSpeed * 0.5, Math.min(actualMaxSpeed, currentSpeed));
+                const minSpeed = -actualMaxSpeed * 0.3;
                 
-                if (Math.abs(currentSpeed) < 0.1) currentSpeed = 0;
+                if (currentSpeed > actualMaxSpeed) {
+                    currentSpeed = actualMaxSpeed;
+                }
+                if (currentSpeed < minSpeed) {
+                    currentSpeed = minSpeed;
+                }
                 
                 this.playerCar.userData.speed = currentSpeed;
                 this.playerCar.userData.angularVelocity = angularVelocity;
+                this.playerCar.userData.isDrifting = this.isDrifting;
                 
                 this.playerCar.rotation.y += angularVelocity * deltaTime;
                 
@@ -673,21 +861,43 @@
                     Math.cos(this.playerCar.rotation.y)
                 );
                 
-                this.playerCar.position.add(direction.multiplyScalar(currentSpeed * deltaTime * 0.1));
+                const moveAmount = currentSpeed * deltaTime * 0.1;
+                this.playerCar.position.add(direction.multiplyScalar(moveAmount));
                 
                 this.playerCar.position.y = 0.75;
                 
                 this.speed = Math.abs(currentSpeed);
                 this.updateUI();
                 
-                const distanceFromCenter = Math.sqrt(
-                    this.playerCar.position.x * this.playerCar.position.x + 
-                    this.playerCar.position.z * this.playerCar.position.z
-                );
+                this.keepCarOnTrack();
+            }
+            
+            keepCarOnTrack() {
+                const carPos = this.playerCar.position;
+                let closestPoint = null;
+                let closestDistance = Infinity;
                 
-                if (distanceFromCenter > 95) {
-                    currentSpeed *= 0.95;
-                    this.playerCar.userData.speed = currentSpeed;
+                for (let i = 0; i <= 100; i++) {
+                    const t = i / 100;
+                    const trackPoint = this.trackPath.getPointAt(t);
+                    const distance = carPos.distanceTo(trackPoint);
+                    
+                    if (distance < closestDistance) {
+                        closestDistance = distance;
+                        closestPoint = trackPoint;
+                    }
+                }
+                
+                const trackWidth = 12;
+                if (closestDistance > trackWidth * 0.7) {
+                    const direction = new THREE.Vector3()
+                        .subVectors(closestPoint, carPos)
+                        .normalize();
+                    
+                    const correctionAmount = (closestDistance - trackWidth * 0.7) * 0.1;
+                    this.playerCar.position.add(direction.multiplyScalar(correctionAmount));
+                    
+                    this.playerCar.userData.speed *= 0.95;
                 }
             }
             
@@ -695,11 +905,12 @@
                 this.aiCars.forEach((car, index) => {
                     const data = car.userData;
                     
-                    data.pathProgress += (data.baseSpeed / 2000) * deltaTime;
+                    data.pathProgress += (data.baseSpeed / 5000) * deltaTime;
                     data.pathProgress = data.pathProgress % 1;
                     
                     const targetPosition = this.trackPath.getPointAt(data.pathProgress);
-                    const nextPosition = this.trackPath.getPointAt((data.pathProgress + 0.01) % 1);
+                    const nextProgress = (data.pathProgress + 0.02) % 1;
+                    const nextPosition = this.trackPath.getPointAt(nextProgress);
                     
                     const targetDirection = new THREE.Vector3()
                         .subVectors(nextPosition, targetPosition)
@@ -707,14 +918,14 @@
                     
                     const targetAngle = Math.atan2(targetDirection.x, targetDirection.z);
                     
-                    car.position.lerp(targetPosition, 0.1);
+                    car.position.lerp(targetPosition, 0.05);
                     car.position.y = 0.75;
                     
                     let angleDiff = targetAngle - car.rotation.y;
                     while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
                     while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
                     
-                    car.rotation.y += angleDiff * 0.1;
+                    car.rotation.y += angleDiff * 0.08;
                     
                     data.speed = data.baseSpeed;
                 });
@@ -722,6 +933,7 @@
             
             checkCollisions() {
                 const allCars = [this.playerCar, ...this.aiCars];
+                const carRadius = 5;
                 
                 for (let i = 0; i < allCars.length; i++) {
                     for (let j = i + 1; j < allCars.length; j++) {
@@ -730,26 +942,26 @@
                         
                         const distance = car1.position.distanceTo(car2.position);
                         
-                        if (distance < 8) {
+                        if (distance < carRadius * 2) {
                             const direction = new THREE.Vector3()
                                 .subVectors(car2.position, car1.position)
                                 .normalize();
                             
-                            const overlap = 8 - distance;
+                            const overlap = carRadius * 2 - distance;
                             
                             car1.position.add(direction.clone().multiplyScalar(-overlap * 0.5));
                             car2.position.add(direction.clone().multiplyScalar(overlap * 0.5));
                             
                             if (i === 0) {
-                                car1.userData.speed *= 0.5;
+                                car1.userData.speed *= 0.6;
                             } else {
-                                car1.userData.speed *= 0.8;
+                                car1.userData.speed *= 0.9;
                             }
                             
                             if (j === 0) {
-                                car2.userData.speed *= 0.5;
+                                car2.userData.speed *= 0.6;
                             } else {
-                                car2.userData.speed *= 0.8;
+                                car2.userData.speed *= 0.9;
                             }
                         }
                     }
@@ -758,18 +970,23 @@
             
             updateCamera() {
                 const cameraOffset = new THREE.Vector3(
-                    -Math.sin(this.playerCar.rotation.y) * 20,
-                    12,
-                    -Math.cos(this.playerCar.rotation.y) * 20
+                    -Math.sin(this.playerCar.rotation.y) * 18,
+                    10,
+                    -Math.cos(this.playerCar.rotation.y) * 18
                 );
                 
                 const targetCameraPosition = new THREE.Vector3()
                     .addVectors(this.playerCar.position, cameraOffset);
                 
-                this.camera.position.lerp(targetCameraPosition, 0.05);
+                this.camera.position.lerp(targetCameraPosition, 0.08);
                 
+                const lookAtOffset = new THREE.Vector3(
+                    Math.sin(this.playerCar.rotation.y) * 10,
+                    3,
+                    Math.cos(this.playerCar.rotation.y) * 10
+                );
                 const lookAtPosition = new THREE.Vector3()
-                    .addVectors(this.playerCar.position, new THREE.Vector3(0, 5, 0));
+                    .addVectors(this.playerCar.position, lookAtOffset);
                 
                 this.camera.lookAt(lookAtPosition);
             }
@@ -777,6 +994,12 @@
             updateUI() {
                 document.getElementById('speed').textContent = `速度: ${Math.round(this.speed)} km/h`;
                 document.getElementById('boost-fill').style.width = `${Math.min(100, this.boostFill)}%`;
+                
+                if (this.isNitroActive) {
+                    document.getElementById('speed').style.color = '#00ffff';
+                } else {
+                    document.getElementById('speed').style.color = '#00ff00';
+                }
             }
             
             updateNitroUI() {
@@ -808,7 +1031,7 @@
                 
                 ctx.beginPath();
                 ctx.strokeStyle = '#666';
-                ctx.lineWidth = 15;
+                ctx.lineWidth = 12;
                 
                 for (let i = 0; i <= 64; i++) {
                     const t = i / 64;
