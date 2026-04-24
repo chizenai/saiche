@@ -346,22 +346,55 @@
                 
                 const trackWidth = 12;
                 const trackThickness = 0.5;
-                const tubeSegments = 100;
+                const tubeSegments = 200;
                 
-                const trackShape = new THREE.Shape();
-                trackShape.moveTo(-trackWidth/2, -trackThickness/2);
-                trackShape.lineTo(trackWidth/2, -trackThickness/2);
-                trackShape.lineTo(trackWidth/2, trackThickness/2);
-                trackShape.lineTo(-trackWidth/2, trackThickness/2);
-                trackShape.lineTo(-trackWidth/2, -trackThickness/2);
+                const trackVertices = [];
+                const trackIndices = [];
                 
-                const extrudeSettings = {
-                    steps: tubeSegments,
-                    extrudePath: this.trackPath,
-                    bevelEnabled: false
-                };
+                for (let i = 0; i <= tubeSegments; i++) {
+                    const t = i / tubeSegments;
+                    const p = this.trackPath.getPointAt(t);
+                    const tangent = this.trackPath.getTangentAt(t).normalize();
+                    const normal = new THREE.Vector3(-tangent.z, 0, tangent.x);
+                    
+                    const leftPoint = new THREE.Vector3(
+                        p.x + normal.x * trackWidth/2,
+                        0,
+                        p.z + normal.z * trackWidth/2
+                    );
+                    const rightPoint = new THREE.Vector3(
+                        p.x - normal.x * trackWidth/2,
+                        0,
+                        p.z - normal.z * trackWidth/2
+                    );
+                    
+                    trackVertices.push(
+                        leftPoint.x, trackThickness, leftPoint.z,
+                        rightPoint.x, trackThickness, rightPoint.z,
+                        leftPoint.x, 0, leftPoint.z,
+                        rightPoint.x, 0, rightPoint.z
+                    );
+                    
+                    if (i < tubeSegments) {
+                        const baseIndex = i * 4;
+                        trackIndices.push(
+                            baseIndex, baseIndex + 1, baseIndex + 2,
+                            baseIndex + 1, baseIndex + 3, baseIndex + 2,
+                            baseIndex + 4, baseIndex + 5, baseIndex + 1,
+                            baseIndex + 4, baseIndex + 1, baseIndex,
+                            baseIndex + 2, baseIndex + 3, baseIndex + 6,
+                            baseIndex + 3, baseIndex + 7, baseIndex + 6,
+                            baseIndex, baseIndex + 2, baseIndex + 4,
+                            baseIndex + 2, baseIndex + 6, baseIndex + 4,
+                            baseIndex + 3, baseIndex + 1, baseIndex + 5,
+                            baseIndex + 3, baseIndex + 5, baseIndex + 7
+                        );
+                    }
+                }
                 
-                const trackGeometry = new THREE.ExtrudeGeometry(trackShape, extrudeSettings);
+                const trackGeometry = new THREE.BufferGeometry();
+                trackGeometry.setAttribute('position', new THREE.Float32BufferAttribute(trackVertices, 3));
+                trackGeometry.setIndex(trackIndices);
                 trackGeometry.computeVertexNormals();
                 
                 const trackMesh = new THREE.Mesh(trackGeometry, trackMaterial);
