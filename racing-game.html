@@ -345,14 +345,15 @@
                 this.trackPath.closed = true;
                 
                 const trackWidth = 12;
+                const trackThickness = 0.5;
                 const tubeSegments = 100;
                 
                 const trackShape = new THREE.Shape();
-                trackShape.moveTo(-trackWidth/2, 0);
-                trackShape.lineTo(trackWidth/2, 0);
-                trackShape.lineTo(trackWidth/2, 0.1);
-                trackShape.lineTo(-trackWidth/2, 0.1);
-                trackShape.lineTo(-trackWidth/2, 0);
+                trackShape.moveTo(-trackWidth/2, -trackThickness/2);
+                trackShape.lineTo(trackWidth/2, -trackThickness/2);
+                trackShape.lineTo(trackWidth/2, trackThickness/2);
+                trackShape.lineTo(-trackWidth/2, trackThickness/2);
+                trackShape.lineTo(-trackWidth/2, -trackThickness/2);
                 
                 const extrudeSettings = {
                     steps: tubeSegments,
@@ -758,6 +759,14 @@
                 let currentSpeed = this.playerCar.userData.speed;
                 let angularVelocity = this.playerCar.userData.angularVelocity;
                 
+                if (this.spaceJustPressed && this.nitroCount > 0 && !this.isNitroActive) {
+                    this.nitroCount--;
+                    this.isNitroActive = true;
+                    this.nitroTimer = 5;
+                    this.updateNitroUI();
+                }
+                this.spaceJustPressed = false;
+                
                 let nitroMultiplier = 1;
                 if (this.isNitroActive) {
                     nitroMultiplier = 2;
@@ -767,14 +776,6 @@
                         nitroMultiplier = 1;
                     }
                 }
-                
-                if (this.spaceJustPressed && this.nitroCount > 0 && !this.isNitroActive) {
-                    this.nitroCount--;
-                    this.isNitroActive = true;
-                    this.nitroTimer = 5;
-                    this.updateNitroUI();
-                }
-                this.spaceJustPressed = false;
                 
                 if (this.keys.w) {
                     currentSpeed += acceleration * nitroMultiplier * deltaTime;
